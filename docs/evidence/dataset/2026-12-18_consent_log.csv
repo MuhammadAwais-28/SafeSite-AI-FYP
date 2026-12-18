@@ -1,0 +1,3 @@
+Source ID,Site or Provider,Contact Person,Date Collected,Camera Angle,Duration,Permission Given,Blur Faces Required,Who Has Access,Licence / Notes
+SRC-001,Example Site A,Site Manager Name,2026-12-18,Elevated / Entrance,00:05:30,Written (WhatsApp screenshot in Drive),Yes,Awais; Aimen; Sangheui,Private footage - stored in restricted Google Drive only
+SRC-002,Roboflow Universe (PPE Dataset),Public Repository,2026-12-18,Varied,N/A (Images),Public Dataset,No,Awais; Aimen; Sangheui,CC BY 4.0 - Check exact Roboflow/Kaggle dataset licence
