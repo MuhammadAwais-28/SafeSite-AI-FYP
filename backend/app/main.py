@@ -1,138 +1,239 @@
-from datetime import datetime, timedelta, timezone
-import secrets
-from typing import Optional
-import jwt
-from fastapi import Depends, FastAPI, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from passlib.context import CryptContext
-from pydantic import BaseModel, EmailStr
+"use client";
 
-SECRET_KEY = "safesite-ai-super-secret-key"
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60
+import { useEffect, useState } from "react";
 
-app = FastAPI(title="Safe-Site AI Backend")
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+type Site = {
+  name: string;
+  location: string;
+  workers: number;
+  compliance: number;
+  violations: number;
+  cameras: number;
+  totalCameras: number;
+};
 
-# In-memory stores (ready for Sprint 2 tests)
-users_db: dict[str, dict] = {}
-reset_tokens_db: dict[str, dict] = {}
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
+const alerts = [
+  { type: "PPE Violation", time: "10:42 AM", level: "High" },
+  { type: "No Safety Helmet", time: "10:18 AM", level: "Medium" },
+  { type: "Restricted Zone Entry", time: "09:55 AM", level: "High" },
+  { type: "Safety Vest Missing", time: "09:30 AM", level: "Low" },
+];
 
-class UserRegister(BaseModel):
-    email: EmailStr
-    password: str
-    role: str = "worker"  # e.g., "admin" or "worker"
+export default function Home() {
+  const [sites, setSites] = useState<Site[]>([]);
+  const [selectedSite, setSelectedSite] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authSuccess, setAuthSuccess] = useState<string | null>(null);
+  const [loggedInUser, setLoggedInUser] = useState<string>("Aimen Zahid");
 
-class ForgotPasswordRequest(BaseModel):
-    email: EmailStr
-
-
-class ResetPasswordRequest(BaseModel):
-    token: str
-    new_password: str
-
-
-def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
-    to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + (expires_delta or timedelta(minutes=15))
-    to_encode.update({"exp": expire})
-    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-
-
-def get_current_user(token: str = Depends(oauth2_scheme)):
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        email: str = payload.get("sub")
-        if email is None or email not in users_db:
-            raise credentials_exception
-        return users_db[email]
-    except jwt.PyJWTError:
-        raise credentials_exception
-
-
-# --- US-05: Reusable Role Check ---
-def require_role(allowed_roles: list[str]):
-    def role_checker(current_user: dict = Depends(get_current_user)):
-        if current_user["role"] not in allowed_roles:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Insufficient permissions",
-            )
-        return current_user
-
-    return role_checker
-
-
-@app.post("/auth/register", status_code=status.HTTP_201_CREATED)
-def register(user: UserRegister):
-    if user.email in users_db:
-        raise HTTPException(status_code=400, detail="Email already registered")
-    users_db[user.email] = {
-        "email": user.email,
-        "hashed_password": pwd_context.hash(user.password),
-        "role": user.role,
+  const fetchSites = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE}/sites/overview`);
+      if (!res.ok) {
+        throw new Error(`Failed to load site data (HTTP ${res.status})`);
+      }
+      const data: Site[] = await res.json();
+      setSites(data);
+      setSelectedSite(0);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to connect to Safe-Site AI server.");
+    } finally {
+      setLoading(false);
     }
-    return {"email": user.email, "role": user.role}
+  };
 
+  useEffect(() => {
+    fetchSites();
+  }, []);
 
-@app.post("/auth/login")
-def login(form_data: OAuth2PasswordRequestForm = Depends()):
-    user = users_db.get(form_data.username)
-    if not user or not pwd_context.verify(form_data.password, user["hashed_password"]):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect email or password",
-        )
-    token = create_access_token(
-        data={"sub": user["email"], "role": user["role"]},
-        expires_delta=timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),
-    )
-    return {"access_token": token, "token_type": "bearer"}
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthSuccess(null);
 
+    if (!email.includes("@")) {
+      setAuthError("Please enter a valid email address.");
+      return;
+    }
+    if (password.length < 6) {
+      setAuthError("Password must be at least 6 characters long.");
+      return;
+    }
 
-# --- Protected Routes (US-05) ---
-@app.get("/sites")
-def list_sites(current_user: dict = Depends(get_current_user)):
-    return {"sites": ["Site Alpha", "Site Beta"], "user": current_user["email"]}
-
-
-@app.delete("/sites/{site_id}", dependencies=[Depends(require_role(["admin"]))])
-def delete_site(site_id: int):
-    return {"message": f"Site {site_id} deleted"}
-
-
-# --- US-03: Password Recovery ---
-@app.post("/auth/forgot-password")
-def forgot_password(payload: ForgotPasswordRequest):
-    if payload.email in users_db:
-        token = secrets.token_urlsafe(32)
-        reset_tokens_db[token] = {
-            "email": payload.email,
-            "expires_at": datetime.now(timezone.utc) + timedelta(minutes=15),
-            "used": False,
+    try {
+      if (authMode === "register") {
+        const res = await fetch(`${API_BASE}/auth/register`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password, role: "admin" }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setAuthError(data.detail || "Registration failed.");
+          return;
         }
-    # Identical response for known and unknown emails
-    return {"message": "If an account with that email exists, a password reset link has been sent."}
+        setAuthSuccess(`Account registered for ${data.email}. You can now log in.`);
+      } else {
+        const formBody = new URLSearchParams({ username: email, password });
+        const res = await fetch(`${API_BASE}/auth/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: formBody,
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setAuthError(data.detail || "Invalid email or password.");
+          return;
+        }
+        setLoggedInUser(email);
+        setAuthSuccess(`Welcome back! Logged in as ${email}`);
+      }
+    } catch {
+      setAuthError("Network error: Could not reach authentication server.");
+    }
+  };
 
+  const site = sites[selectedSite];
 
-@app.post("/auth/reset-password")
-def reset_password(payload: ResetPasswordRequest):
-    record = reset_tokens_db.get(payload.token)
-    if not record or record["used"] or record["expires_at"] < datetime.now(timezone.utc):
-        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+  const stats = site
+    ? [
+        { title: "Total Workers", value: site.workers, icon: "👷", detail: "Workers on site" },
+        { title: "PPE Compliance", value: `${site.compliance}%`, icon: "🛡️", detail: "Safety compliance rate" },
+        { title: "Active Violations", value: site.violations, icon: "⚠️", detail: "Require attention" },
+        { title: "Cameras Online", value: `${site.cameras}/${site.totalCameras}`, icon: "📹", detail: "Active monitoring cameras" },
+      ]
+    : [];
 
-    user = users_db.get(record["email"])
-    if not user:
-        raise HTTPException(status_code=400, detail="Invalid reset token")
+  return (
+    <main className="min-h-screen bg-[#f4f7fb] text-slate-800">
+      <aside className="fixed left-0 top-0 hidden h-screen w-64 flex-col bg-[#10243a] p-6 text-white md:flex">
+        <div className="mb-12 flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500 text-xl">S</div>
+          <div>
+            <h1 className="text-xl font-bold">Safe-Site AI</h1>
+            <p className="text-xs text-slate-400">Workplace Safety</p>
+          </div>
+        </div>
 
-    user["hashed_password"] = pwd_context.hash(payload.new_password)
-    record["used"] = True
-    return {"message": "Password has been reset successfully"}
+        <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Main Menu</p>
+        <nav className="space-y-2">
+          <div className="rounded-lg bg-emerald-500/20 px-4 py-3 font-medium text-emerald-300">
+            ▦ &nbsp; Site Overview
+          </div>
+          <div className="rounded-lg px-4 py-3 text-slate-300">▣ &nbsp; Dashboard</div>
+          <div className="rounded-lg px-4 py-3 text-slate-300">⌂ &nbsp; Site Management</div>
+          <div className="rounded-lg px-4 py-3 text-slate-300">⚠ &nbsp; Violations</div>
+          <div className="rounded-lg px-4 py-3 text-slate-300">▤ &nbsp; Safety Reports</div>
+        </nav>
+
+        <div className="mt-auto rounded-xl bg-white/10 p-4">
+          <p className="text-sm font-semibold">Safe-Site AI</p>
+          <p className="mt-1 text-xs text-slate-400">AI-powered safety monitoring</p>
+        </div>
+      </aside>
+
+      <section className="md:ml-64">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-5 md:px-10">
+          <div>
+            <h2 className="text-xl font-bold">Site Overview</h2>
+            <p className="text-sm text-slate-500">Monitor and manage your construction sites.</p>
+          </div>
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => {
+                setAuthError(null);
+                setAuthSuccess(null);
+                setAuthOpen(true);
+              }}
+              className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Account / Login
+            </button>
+            <span className="text-xl">🔔</span>
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 font-bold text-emerald-700">
+              {loggedInUser.charAt(0).toUpperCase()}
+            </div>
+            <div>
+              <p className="text-sm font-semibold">{loggedInUser}</p>
+              <p className="text-xs text-slate-500">Project Manager</p>
+            </div>
+          </div>
+        </header>
+
+        <div className="p-6 md:p-10">
+          {loading && (
+            <div role="status" className="rounded-xl border border-slate-200 bg-white p-12 text-center shadow-sm">
+              <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-emerald-500 border-t-transparent" />
+              <p className="text-base font-semibold text-slate-700">Loading site overview data...</p>
+              <p className="mt-1 text-sm text-slate-500">Fetching live metrics from Safe-Site AI backend</p>
+            </div>
+          )}
+
+          {!loading && error && (
+            <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-8 text-center">
+              <p className="text-lg font-bold text-red-700">Unable to load site data</p>
+              <p className="mt-1 text-sm text-red-600">{error}</p>
+              <button
+                type="button"
+                onClick={fetchSites}
+                className="mt-4 rounded-lg bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
+              >
+                Retry Connection
+              </button>
+            </div>
+          )}
+
+          {!loading && !error && sites.length === 0 && (
+            <div className="rounded-xl border border-slate-200 bg-white p-12 text-center shadow-sm">
+              <p className="text-lg font-bold text-slate-700">No construction sites found</p>
+              <p className="mt-1 text-sm text-slate-500">Add a construction site in Site Management to begin monitoring.</p>
+            </div>
+          )}
+
+          {!loading && !error && site && (
+            <>
+              <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <h3 className="text-2xl font-bold">Welcome back!</h3>
+                  <p className="mt-1 text-sm text-slate-500">Here is your workplace safety summary.</p>
+                </div>
+                <div>
+                  <label htmlFor="site" className="mb-2 block text-sm font-semibold">Select Site</label>
+                  <select
+                    id="site"
+                    value={selectedSite}
+                    onChange={(e) => setSelectedSite(Number(e.target.value))}
+                    className="min-w-64 rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500"
+                  >
+                    {sites.map((item, index) => (
+                      <option key={item.name} value={index}>{item.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="mb-7 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm text-slate-500">Currently viewing</p>
+                    <h3 className="mt-1 text-lg font-bold">{site.name}</h3>
+                    <p className="mt-1 text-sm text-slate-500">📍 {site.location}</p>
+                  </div>
+                  <span className="rounded-full bg-emerald-100 px-4 py-2 text-sm font-semibold text-emerald-700">
+                    ● Monitoring Active
+                  </span>
+                </div>
+              </div>
+
