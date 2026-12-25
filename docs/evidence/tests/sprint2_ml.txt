@@ -1,0 +1,13 @@
+﻿============================= test session starts =============================
+platform win32 -- Python 3.15.3, pytest-9.2.0, pluggy-1.7.0 -- D:\FYP\SafeSite-AI-FYP\backend\venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: D:\FYP\SafeSite-AI-FYP
+plugins: anyio-4.16.0
+collecting ... collected 4 items
+
+ml/test_frame_extractor.py::test_frame_count_is_duration_times_fps PASSED [ 25%]
+ml/test_frame_extractor.py::test_timestamps_increase PASSED              [ 50%]
+ml/test_frame_extractor.py::test_corrupt_frame_is_skipped PASSED         [ 75%]
+ml/test_frame_extractor.py::test_invalid_fps PASSED                      [100%]
+
+============================== 4 passed in 4.09s ==============================
