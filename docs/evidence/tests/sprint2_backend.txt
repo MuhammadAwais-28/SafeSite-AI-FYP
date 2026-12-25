@@ -1,0 +1,33 @@
+﻿============================= test session starts =============================
+platform win32 -- Python 3.15.3, pytest-9.2.0, pluggy-1.7.0 -- D:\FYP\SafeSite-AI-FYP\backend\venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: D:\FYP\SafeSite-AI-FYP\backend
+plugins: anyio-4.16.0
+collecting ... collected 6 items
+
+tests/test_sprint2.py::test_rbac_allowed_role PASSED                     [ 16%]
+tests/test_sprint2.py::test_rbac_wrong_role_403 PASSED                   [ 33%]
+tests/test_sprint2.py::test_rbac_no_token_401 PASSED                     [ 50%]
+tests/test_sprint2.py::test_forgot_password_same_reply_known_and_unknown PASSED [ 66%]
+tests/test_sprint2.py::test_reset_password_single_use_and_expiry PASSED  [ 83%]
+tests/test_sprint2.py::test_integration_register_login_and_protected_route PASSED [100%]
+
+============================== warnings summary ===============================
+venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\FYP\SafeSite-AI-FYP\backend\venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+tests/test_sprint2.py::test_rbac_allowed_role
+tests/test_sprint2.py::test_rbac_wrong_role_403
+tests/test_sprint2.py::test_integration_register_login_and_protected_route
+  D:\FYP\SafeSite-AI-FYP\backend\venv\Lib\site-packages\jwt\api_jwt.py:149: InsecureKeyLengthWarning: The HMAC key is 28 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    return self._jws.encode(
+
+tests/test_sprint2.py::test_rbac_allowed_role
+tests/test_sprint2.py::test_rbac_wrong_role_403
+tests/test_sprint2.py::test_integration_register_login_and_protected_route
+  D:\FYP\SafeSite-AI-FYP\backend\venv\Lib\site-packages\jwt\api_jwt.py:370: InsecureKeyLengthWarning: The HMAC key is 28 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    decoded = self.decode_complete(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 6 passed, 7 warnings in 6.03s ========================
