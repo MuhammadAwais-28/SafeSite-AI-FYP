@@ -11,7 +11,8 @@ def setup_function():
 
 
 def get_token(email: str, password: str, role: str) -> str:
-    client.post("/auth/register", json={"email": email, "password": password, "role": role})
+    client.post("/auth/register", json={"email": email, "password": password})
+    users_db[email]["role"] = role
     res = client.post("/auth/login", data={"username": email, "password": password})
     return res.json()["access_token"]
 
@@ -86,3 +87,9 @@ def test_integration_register_login_and_protected_route():
     # 4. Call protected route without token -> 401
     unauth_res = client.get("/sites")
     assert unauth_res.status_code == 401
+
+
+def test_register_cannot_choose_admin_role():
+    res = client.post("/auth/register", json={"email": "sneaky@safesite.ai", "password": "Pass1234!", "role": "admin"})
+    assert res.status_code == 201
+    assert res.json()["role"] == "worker"
