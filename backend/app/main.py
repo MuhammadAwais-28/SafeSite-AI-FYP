@@ -23,7 +23,6 @@ reset_tokens_db: dict[str, dict] = {}
 class UserRegister(BaseModel):
     email: EmailStr
     password: str
-    role: str = "worker"  # e.g., "admin" or "worker"
 
 
 class ForgotPasswordRequest(BaseModel):
@@ -78,9 +77,9 @@ def register(user: UserRegister):
     users_db[user.email] = {
         "email": user.email,
         "hashed_password": pwd_context.hash(user.password),
-        "role": user.role,
+        "role": "worker",
     }
-    return {"email": user.email, "role": user.role}
+    return {"email": user.email, "role": "worker"}
 
 
 @app.post("/auth/login")
