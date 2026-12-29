@@ -1,8 +1,11 @@
 from datetime import datetime, timedelta, timezone
+import os
+from pathlib import Path
 import secrets
 from typing import Optional
 import jwt
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, status
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from passlib.context import CryptContext
 from pydantic import BaseModel, EmailStr
@@ -14,10 +17,22 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 60
 app = FastAPI(title="Safe-Site AI Backend")
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+# Lets the frontend dev server call this API from the browser
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "uploads"))
+ALLOWED_VIDEO_TYPES = {".mp4", ".avi", ".mov", ".mkv"}
+MAX_VIDEO_BYTES = 500 * 1024 * 1024
 
 # In-memory stores (ready for Sprint 2 tests)
 users_db: dict[str, dict] = {}
 reset_tokens_db: dict[str, dict] = {}
+videos_db: dict[str, dict] = {}
 
 
 class UserRegister(BaseModel):
@@ -135,3 +150,57 @@ def reset_password(payload: ResetPasswordRequest):
     user["hashed_password"] = pwd_context.hash(payload.new_password)
     record["used"] = True
     return {"message": "Password has been reset successfully"}
+
+
+# --- US-10: Video Upload ---
+@app.post("/videos", status_code=status.HTTP_201_CREATED)
+def upload_video(
+    site_id: int = Form(...),
+    file: UploadFile = File(...),
+    current_user: dict = Depends(require_role(["admin"])),
+):
+    suffix = Path(file.filename or "").suffix.lower()
+    if suffix not in ALLOWED_VIDEO_TYPES:
+        raise HTTPException(status_code=415, detail="Unsupported video type")
+
+    video_id = secrets.token_hex(8)
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    path = UPLOAD_DIR / f"{video_id}{suffix}"  # never trust the client's filename
+    size = 0
+    with path.open("wb") as out:
+        while chunk := file.file.read(1024 * 1024):
+            size += len(chunk)
+            if size > MAX_VIDEO_BYTES:
+                break
+            out.write(chunk)
+    if size == 0 or size > MAX_VIDEO_BYTES:
+        path.unlink()
+        if size == 0:
+            raise HTTPException(status_code=400, detail="File is empty")
+        raise HTTPException(status_code=413, detail="Video is too large")
+
+    videos_db[video_id] = {
+        "id": video_id,
+        "site_id": site_id,
+        "uploaded_by": current_user["email"],
+        "status": "queued",
+    }
+    return videos_db[video_id]
+
+
+# --- US-12: Processing Status ---
+@app.get("/videos/{video_id}/status")
+def video_status(video_id: str, current_user: dict = Depends(get_current_user)):
+    video = videos_db.get(video_id)
+    if not video:
+        raise HTTPException(status_code=404, detail="Video not found")
+    return {"id": video_id, "status": video["status"]}
+
+
+# Development only: create one admin from environment variables
+if os.getenv("ADMIN_EMAIL") and os.getenv("ADMIN_PASSWORD"):
+    users_db[os.environ["ADMIN_EMAIL"]] = {
+        "email": os.environ["ADMIN_EMAIL"],
+        "hashed_password": pwd_context.hash(os.environ["ADMIN_PASSWORD"]),
+        "role": "admin",
+    }
